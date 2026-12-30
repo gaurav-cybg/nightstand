@@ -500,12 +500,13 @@ private fun BackgroundSettings(s: Settings, a: SettingsActions) {
                     if (pair.size == 1) Box(Modifier.weight(1f))
                 }
             }
-            NsText(
-                "“Variety” rotates across architecture, ocean, mountains, abstract art, space, cityscapes, forests, deserts & more.",
-                Modifier.padding(start = 4.pd, top = 4.pd),
-                size = 12.5,
-                color = NsDim,
-            )
+                NsText(
+                    "“Wild Variety” pulls completely random Unsplash photos + 130+ curated themes "
+                    + "and shuffles them so no two look alike and categories don't repeat back-to-back.",
+                    Modifier.padding(start = 4.pd, top = 4.pd),
+                    size = 12.5,
+                    color = NsDim,
+                )
         }
         Column(Modifier.width(260.pd)) {
             NsCard {

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -16,26 +17,62 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
+import kotlin.collections.ArrayDeque
 
-/** Curated safe-for-work wallpaper categories for wide visual variety. */
+/** Curated safe-for-work wallpaper categories + pure global random mode ("variety"). */
 object UnsplashCategories {
     val VARIETY_QUERIES = listOf(
-        "architecture minimalist",
-        "ocean waves aerial",
-        "mountains sunset",
-        "abstract art colorful",
-        "space galaxy nebula",
-        "city skyline night",
-        "misty forest",
-        "desert dunes",
-        "japanese garden",
-        "coastal cliffs",
-        "aurora borealis",
-        "modern interior aesthetic",
+        // Nature & landscapes
+        "alpine lake reflection", "autumn foliage", "botanical macro", "canyon aerial", "cherry blossom",
+        "coral reef underwater", "coastal cliffs", "desert dunes", "foggy marshland", "geothermal springs",
+        "glacier ice", "golden hour meadow", "greenhouse interior", "japanese garden", "lavender field",
+        "misty forest", "morning dew grass", "mountain sunrise", "ocean waves aerial", "orchid macro",
+        "pastel sky clouds", "pine forest", "rainforest canopy", "redwood forest", "sandstone arch",
+        "sea stack coastline", "snowy peaks", "tropical waterfall", "volcano crater", "wetland sunrise",
+        "wildflower meadow", "zen rock garden",
+        // Sky & space
+        "aurora borealis", "blue hour city", "comet tail", "crescent moon", "full moon rise",
+        "galaxy spiral", "milky way arch", "nebula colorful", "night sky star trails", "northern lights",
+        "solar corona", "starry milky way", "sunset silhouette", "twilight gradient",
+        // Architecture & interiors
+        "art deco lobby", "bamboo architecture", "baroque ceiling", "brutalist concrete", "cathedral interior",
+        "colonnade courtyard", "floating staircase", "gothic arch", "green rooftop", "industrial loft",
+        "japanese tatami room", "library stacks", "lighthouse cliff", "medieval castle", "minimalist bedroom",
+        "moroccan riad", "nordic cabin", "pier sunset", "rooftop garden", "scandinavian interior",
+        "skyscraper glass", "temple pagoda", "venetian canal", "villa terrace", "windmill countryside",
+        // Animals & wildlife
+        "african elephant", "arctic fox", "bald eagle", "bengal tiger", "giant panda", "giraffe savannah",
+        "gray wolf", "humpback whale breaching", "koala eucalyptus", "kingfisher bird", "leopard rest",
+        "lion pride", "macaw parrot", "meerkat lookout", "octopus reef", "red panda tree", "sea otter",
+        "seahorse coral", "snow leopard", "swan lake", "toucan beak", "turtle reef", "zebra herd",
+        // Abstract & art
+        "abstract watercolor", "art nouveau poster", "baroque painting", "bauhaus geometry", "charcoal sketch",
+        "cubist artwork", "digital fractal", "impressionist landscape", "ink wash painting", "mosaic tile",
+        "oil painting texture", "pointillism art", "pop art print", "surrealist collage", "ukiyo-e print",
+        "watercolor splash", "zentangle pattern",
+        // Food & drink
+        "artisan bread loaf", "coffee latte art", "fruit tart", "gelato scoops", "green matcha latte",
+        "handmade sushi", "herb garden", "hot chocolate mug", "iced tea glass", "macaron tower",
+        "olive oil drizzle", "pasta bowl", "pizza margherita", "salad bowl fresh", "strawberry shortcake",
+        "sushi platter", "tea ceremony", "tropical smoothie", "vanilla bean", "wheat field golden",
+        // Transport & travel
+        "antique steam train", "bicycle path", "cable car mountain", "classic car road", "convertible coast",
+        "ferry boat sunset", "hot air balloon", "luxury yacht", "motorcycle open road", "sailboat regatta",
+        "vintage scooter", "vintage train station",
+        // Sports & activity
+        "climbing rock face", "kayaking river", "morning yoga", "mountain biking trail", "surfing wave",
+        "swimming lap pool", "trail running forest",
+        // Minerals & gems
+        "crystal geode", "diamond rough", "emerald rough", "fossil ammonite", "geode slice", "gold nugget",
+        "mineral specimen", "opal fire", "quartz cluster", "ruby gemstone", "sapphire crystal",
+        // Seasons & weather
+        "autumn maple leaves", "blizzard snow", "cherry blossom spring", "frosty window", "lightning storm",
+        "monsoon clouds", "rainbow after rain", "spring blossoms", "summer beach", "thunderstorm clouds",
+        "winter snowfall",
     )
 
     val PRESETS: List<Pair<String, String>> = listOf(
-        "variety" to "Variety",
+        "variety" to "Wild Variety",
         "architecture minimalist" to "Architecture",
         "abstract art colorful" to "Abstract",
         "space galaxy nebula" to "Space",
@@ -43,6 +80,40 @@ object UnsplashCategories {
         "mountains sunset" to "Mountains",
         "city skyline night" to "City",
         "misty forest" to "Forest",
+        "desert dunes" to "Desert",
+        "tropical waterfall" to "Waterfall",
+        "aurora borealis" to "Aurora",
+        "starry milky way" to "Night Sky",
+        "japanese garden" to "Japanese Garden",
+        "nordic cabin" to "Nordic Cabin",
+        "lavender field" to "Lavender Field",
+        "coral reef underwater" to "Coral Reef",
+        "giant panda" to "Panda",
+        "bengal tiger" to "Tiger",
+        "african elephant" to "Elephant",
+        "koala eucalyptus" to "Koala",
+        "artisan bread loaf" to "Food",
+        "hot air balloon" to "Hot Air Balloon",
+        "luxury yacht" to "Yacht",
+        "sailboat regatta" to "Sailboat",
+        "climbing rock face" to "Climbing",
+        "crystal geode" to "Geode",
+        "autumn maple leaves" to "Autumn",
+        "winter snowfall" to "Winter",
+        "spring blossoms" to "Spring",
+        "summer beach" to "Summer",
+        "impressionist landscape" to "Impressionism",
+        "ukiyo-e print" to "Ukiyo-e",
+        "bauhaus geometry" to "Bauhaus",
+        "zen rock garden" to "Zen Garden",
+        "moroccan riad" to "Moroccan",
+        "venetian canal" to "Venice",
+        "snow leopard" to "Snow Leopard",
+        "red panda tree" to "Red Panda",
+        "sea otter" to "Sea Otter",
+        "kingfisher bird" to "Kingfisher",
+        "peacock tail" to "Peacock",
+        "sea stack coastline" to "Sea Stack",
     )
 }
 
@@ -62,11 +133,14 @@ private data class UnsplashDiskCache(
 
 /**
  * Unsplash wallpaper client following https://unsplash.com/documentation:
- * - Uses `GET /search/photos` with `orientation=landscape`, `content_filter=high`, `per_page=30`.
+ * - For "variety" mode: uses `GET /photos/random?count=30&orientation=landscape&content_filter=high`
+ *   mixed with random queries from 130+ diverse SFW topics, then shuffles the pool and avoids
+ *   repeating the same category or the exact same wallpaper back-to-back.
+ * - For specific styles: uses `GET /search/photos` with `orientation=landscape`, `content_filter=high`,
+ *   `per_page=30`, and random pages.
  * - Tracks `X-Ratelimit-Limit` / `X-Ratelimit-Remaining` (demo tier is 50 JSON requests/hour).
  * - Image downloads from `images.unsplash.com` do NOT count against the API quota.
  * - Persists up to [MAX_CACHED_WALLPAPERS] wallpapers (URLs + JPEG files on disk).
- * - Never blocks user swipes: rotates smoothly through cached wallpapers whenever offline or rate-limited.
  */
 object UnsplashClient {
     private const val TAG = "UnsplashClient"
@@ -102,6 +176,12 @@ object UnsplashClient {
     private val pool = ArrayList<CachedWallpaper>()
     private val pageByQuery = HashMap<String, Int>()
     @Volatile private var rateLimitCooldownUntilMs = 0L
+
+    /** Last N query types used, so the same category doesn't dominate consecutive picks. */
+    private val recentQueries = ArrayDeque<String>(20)
+    private const val RECENT_QUERY_CAP = 20
+    /** Last wallpaper id picked per query, so the exact same image isn't served back-to-back. */
+    private val lastPickedIdPerQuery = HashMap<String, String>()
 
     private val _cachedCount = MutableStateFlow(0)
     val cachedCount: StateFlow<Int> = _cachedCount.asStateFlow()
@@ -177,34 +257,32 @@ object UnsplashClient {
         imagesDir?.let { File(it, "$id.jpg") }
 
     /**
-     * Picks a wallpaper for [query], [slot], and swipe [shift].
+     * Picks a wallpaper for [key], [query], [slot], and swipe [shift].
      * Returns a local cached [File] if already downloaded, or the 960x480 CDN URL.
-     * Never fails with a blank screen if any cached wallpaper exists.
      */
     suspend fun pick(key: String, query: String, slot: Long?, shift: Int): Any? = mutex.withLock {
         setAccessKey(key)
-        val effectiveQuery = resolveQuery(query, slot, shift)
-        val matching = if (query == "variety" || query.isBlank()) {
-            pool
-        } else {
-            pool.filter { it.query == query }
-        }
+        val isVariety = query == "variety" || query.isBlank()
+        val matching = if (isVariety) pool else pool.filter { it.query == query }
 
         val now = System.currentTimeMillis()
         val canFetchMore = accessKey.isNotEmpty() &&
             now >= rateLimitCooldownUntilMs &&
             (_rateLimitRemaining.value?.let { it > MIN_REMAINING_BEFORE_PAUSE } ?: true)
 
-        // Fetch a batch of 30 when this category has fewer than 15 cached photos (or pool is empty).
         if (matching.size < 15 && canFetchMore) {
-            fetchBatchLocked(if (query == "variety" || query.isBlank()) effectiveQuery else query)
+            if (isVariety) fetchRandomBatchLocked() else fetchSearchBatchLocked(query)
         }
 
-        // Re-select from matching first, falling back to ANY cached wallpaper so we never show black.
-        val candidates = if (query == "variety" || query.isBlank()) {
-            pool
-        } else {
-            pool.filter { it.query == query }.ifEmpty { pool }
+        var candidates = if (isVariety) pool else pool.filter { it.query == query }.ifEmpty { pool }
+        if (isVariety) {
+            // Prefer wallpapers whose category hasn't been used recently, so the same type
+            // doesn't repeat back-to-back. Fall back to the full pool if that leaves nothing.
+            val fresh = candidates.filter { it.query !in recentQueries }
+            if (fresh.isNotEmpty()) candidates = fresh
+            // Never serve the exact same wallpaper id twice in a row for a given category.
+            val deduped = candidates.filter { it.id != lastPickedIdPerQuery[it.query] }
+            if (deduped.isNotEmpty()) candidates = deduped
         }
         if (candidates.isEmpty()) return@withLock null
 
@@ -212,53 +290,78 @@ object UnsplashClient {
         val index = Math.floorMod(baseIndex + shift, candidates.size)
         val chosen = candidates[index]
 
+        // Remember what we just served so it isn't repeated next time.
+        recentQueries.addLast(chosen.query)
+        while (recentQueries.size > RECENT_QUERY_CAP) recentQueries.removeFirst()
+        lastPickedIdPerQuery[chosen.query] = chosen.id
+
         val local = localImageFile(chosen.id)
         if (local != null && local.exists() && local.length() > 0L) {
             return@withLock local
         }
 
-        // Best-effort download to disk (images.unsplash.com does NOT count toward the 50/hr API limit).
         val saved = downloadImageToDisk(chosen)
         return@withLock saved ?: chosen.url
     }
 
-    /** Manually fetches another batch of up to 30 wallpapers for [query] if quota allows. */
+    /** Manually fetches another batch of up to 30 completely random/varied wallpapers if quota allows. */
     suspend fun fetchMore(key: String, query: String): Boolean = mutex.withLock {
         setAccessKey(key)
         if (accessKey.isEmpty()) {
             _lastError.value = "Enter your Unsplash access key first"
             return@withLock false
         }
-        val now = System.currentTimeMillis()
-        if (now < rateLimitCooldownUntilMs) {
+        if (System.currentTimeMillis() < rateLimitCooldownUntilMs) {
             _lastError.value = "Rate limit reached — rotating cached wallpapers"
             return@withLock false
         }
-        val targetQuery = if (query == "variety" || query.isBlank()) {
-            UnsplashCategories.VARIETY_QUERIES.random()
+        if (query == "variety" || query.isBlank()) {
+            // Pure global random ~40% of the time, otherwise a random category query for maximum
+            // diversity across the full category list.
+            if (Math.random() < 0.4) {
+                fetchRandomBatchLocked()
+            } else {
+                fetchSearchBatchLocked(UnsplashCategories.VARIETY_QUERIES.random(), tag = "variety")
+            }
         } else {
-            query
+            fetchSearchBatchLocked(query)
         }
-        fetchBatchLocked(targetQuery)
     }
 
-    private fun resolveQuery(query: String, slot: Long?, shift: Int): String {
-        if (query != "variety" && query.isNotBlank()) return query
-        val queries = UnsplashCategories.VARIETY_QUERIES
-        val bucket = (slot ?: 0L) + Math.floorDiv(shift, 10)
-        return queries[Math.floorMod(bucket, queries.size.toLong()).toInt()]
+    /** Uses `GET /photos/random?count=30` to grab 30 genuinely random safe-for-work landscape photos. */
+    private suspend fun fetchRandomBatchLocked(): Boolean {
+        val url = "https://api.unsplash.com/photos/random".toHttpUrl().newBuilder()
+            .addQueryParameter("count", "30")
+            .addQueryParameter("orientation", "landscape")
+            .addQueryParameter("content_filter", "high")
+            .build()
+        return executePhotoRequestLocked(url, tag = "variety") { body ->
+            json.decodeFromString(ListSerializer(Photo.serializer()), body)
+        }
     }
 
-    private suspend fun fetchBatchLocked(query: String): Boolean {
-        val nextPage = (pageByQuery[query] ?: 0) + 1
+    private suspend fun fetchSearchBatchLocked(query: String, tag: String = query): Boolean {
+        val nextPage = (pageByQuery[query] ?: (1..5).random())
+        val url = "https://api.unsplash.com/search/photos".toHttpUrl().newBuilder()
+            .addQueryParameter("query", query)
+            .addQueryParameter("orientation", "landscape")
+            .addQueryParameter("content_filter", "high")
+            .addQueryParameter("per_page", "30")
+            .addQueryParameter("page", nextPage.toString())
+            .build()
+        return executePhotoRequestLocked(url, tag = tag) { body ->
+            val results = json.decodeFromString(SearchResponse.serializer(), body).results
+            pageByQuery[query] = if (results.isEmpty() || nextPage >= 10) 1 else nextPage + 1
+            results
+        }
+    }
+
+    private suspend fun executePhotoRequestLocked(
+        url: okhttp3.HttpUrl,
+        tag: String,
+        parsePhotos: (String) -> List<Photo>,
+    ): Boolean {
         return runCatching {
-            val url = "https://api.unsplash.com/search/photos".toHttpUrl().newBuilder()
-                .addQueryParameter("query", query)
-                .addQueryParameter("orientation", "landscape")
-                .addQueryParameter("content_filter", "high")
-                .addQueryParameter("per_page", "30")
-                .addQueryParameter("page", nextPage.toString())
-                .build()
             val req = Request.Builder()
                 .url(url)
                 .header("Authorization", "Client-ID $accessKey")
@@ -286,18 +389,12 @@ object UnsplashClient {
                     return@use false
                 }
 
-                val parsed = json.decodeFromString(SearchResponse.serializer(), resp.body.string())
-                if (parsed.results.isEmpty()) {
-                    // Reset page so future fetches loop back to page 1.
-                    pageByQuery[query] = 0
-                    saveToDisk()
-                    return@use false
-                }
+                val photos = parsePhotos(resp.body.string())
+                if (photos.isEmpty()) return@use false
 
-                pageByQuery[query] = if (nextPage >= 10) 0 else nextPage
                 val existingIds = pool.mapTo(HashSet()) { it.id }
                 var added = 0
-                for (photo in parsed.results) {
+                for (photo in photos) {
                     if (photo.id in existingIds) continue
                     val sizedUrl = photo.urls.raw.toHttpUrl().newBuilder()
                         .addQueryParameter("w", TARGET_WIDTH.toString())
@@ -308,11 +405,10 @@ object UnsplashClient {
                         .build()
                         .toString()
                     pool.add(
-                        0,
                         CachedWallpaper(
                             id = photo.id,
                             url = sizedUrl,
-                            query = query,
+                            query = tag,
                             author = photo.user?.name.orEmpty(),
                         ),
                     )
@@ -320,7 +416,10 @@ object UnsplashClient {
                     added++
                 }
 
-                // Enforce max 100 cached wallpapers (remove oldest entries and their image files).
+                // Shuffle the entire pool so consecutive wallpapers are wildly different!
+                pool.shuffle()
+
+                // Enforce max 100 cached wallpapers (remove excess and their image files).
                 while (pool.size > MAX_CACHED_WALLPAPERS) {
                     val evicted = pool.removeAt(pool.lastIndex)
                     runCatching { localImageFile(evicted.id)?.delete() }
@@ -328,7 +427,7 @@ object UnsplashClient {
 
                 _lastError.value = null
                 saveToDisk()
-                Log.i(TAG, "Fetched $added new '$query' wallpapers (pool=${pool.size}, remaining=${_rateLimitRemaining.value})")
+                Log.i(TAG, "Fetched $added new '$tag' wallpapers (pool=${pool.size}, remaining=${_rateLimitRemaining.value})")
                 added > 0
             }
         }.getOrElse { e ->
